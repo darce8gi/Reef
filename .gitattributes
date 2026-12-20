@@ -1,0 +1,17 @@
+# Repository files are stored normalized to LF in git, regardless of platform.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.pdf binary
+*.zip binary
+*.exe binary
+*.dll binary
+*.pdb binary
+*.rlib binary
+*.rmeta binary
+*.zstd binary

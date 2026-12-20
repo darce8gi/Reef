@@ -1,0 +1,30 @@
+# Dependency updates
+# Dependabot opens pull requests against main. No auto-merge is configured;
+# every update goes through the same review and required checks as other changes.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      timezone: "UTC"
+    commit-message:
+      prefix: "ci"
+      include: "scope"
+    labels:
+      - "dependencies"
+      - "area: ci"
+    open-pull-requests-limit: 5
+  - package-ecosystem: "cargo"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      timezone: "UTC"
+    commit-message:
+      prefix: "build"
+      include: "scope"
+    labels:
+      - "dependencies"
+    open-pull-requests-limit: 5

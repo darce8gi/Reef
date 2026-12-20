@@ -1,0 +1,21 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html)
+for releases. Before 1.0.0, breaking changes are expected and are listed here.
+
+## [Unreleased]
+
+### Added
+
+- Repository governance, contribution rules, and standards adopted on
+  2026-12-20: `GOVERNANCE.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`,
+  `SECURITY.md`, and `docs/STANDARDS.md`.
+- RFC process and template under `docs/rfcs/`.
+- Issue and pull request templates.
+- `repo-checks` CI workflow validating repository files and pull request
+  titles.
+
+[Unreleased]: https://github.com/lvyunqi/Reef/compare/main...HEAD
