@@ -20,5 +20,23 @@ for releases. Before 1.0.0, breaking changes are expected and are listed here.
 - Issue and pull request templates.
 - `repo-checks` CI workflow validating repository files and pull request
   titles.
+- The M1 vertical slice: specification under `docs/spec/`, and the `reef`
+  compiler with lexer, parser, type checker, Cranelift-based code generator,
+  system linker driver, and command line interface under `compiler/`.
+- `compiler` CI job building the workspace and running the test suite on
+  `ubuntu-latest`.
+- Integration test suite under `compiler/tests/`: command line tests, a
+  diagnostic corpus with text and JSON goldens, and end-to-end tests for the
+  M1 language semantics, checked arithmetic traps, and print output.
+
+### Fixed
+
+- `print` formatting of `Bool` values and decimal `Int` digits in generated
+  code.
+
+### Changed
+
+- `docs/spec/conformance.md`: record the `E1108` unreachability gap and name
+  the `REQ-084` end-to-end test.
 
 [Unreleased]: https://github.com/lvyunqi/Reef/compare/main...HEAD
