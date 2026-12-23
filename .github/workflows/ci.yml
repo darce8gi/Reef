@@ -181,13 +181,38 @@ jobs:
               handle.write("\n".join(lines))
           PY
           cat "$RUNNER_TEMP/reef-measure/attempt-1/summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: List the measurement records that exist
+        if: always()
+        shell: bash
+        run: |
+          root="$RUNNER_TEMP/reef-measure"
+          {
+            echo ""
+            echo "#### Measurement records"
+            echo ""
+            if [ -d "$root" ]; then
+              found=$(find "$root" -type f \\( -name report.json -o -name summary.md \\) | sort)
+              if [ -n "$found" ]; then
+                echo "Retained for this revision:"
+                echo ""
+                printf -- '- `%s`\n' $found
+              else
+                echo "No report.json or summary.md was produced by this run."
+              fi
+            else
+              echo "The measurement directory was never created."
+            fi
+            echo ""
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Keep the measurement record
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: reef-aot-build-measurement
-          path: ${{ runner.temp }}/reef-measure
-          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/reef-measure/**/report.json
+            ${{ runner.temp }}/reef-measure/**/summary.md
+          if-no-files-found: ignore
           retention-days: 90
 
       - name: Check the Rust front end without the Linux backend

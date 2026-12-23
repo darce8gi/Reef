@@ -146,6 +146,22 @@ def mount_point_for(path: Path) -> str:
     return best or "unknown"
 
 
+def run_input_path(workload: dict[str, object]) -> str:
+    """Return the input path a workload's runs used, from the run records."""
+    runs = workload["runs"]
+    if not runs:
+        raise RuntimeError(
+            "workload %r has no runs to describe" % workload.get("name")
+        )
+    paths = sorted({run["input_relative_path"] for run in runs})
+    if len(paths) != 1:
+        raise RuntimeError(
+            "workload %r used more than one input path: %r"
+            % (workload.get("name"), paths)
+        )
+    return paths[0]
+
+
 def workflow_run_url() -> str:
     """Build the Actions run URL from runner variables, or "unavailable"."""
     server = os.environ.get("GITHUB_SERVER_URL", "")
@@ -383,7 +399,7 @@ def write_summary(path: Path, payload: dict[str, object]) -> None:
             "| %s | %.3f |"
             % (
                 row["name"],
-                row["input_relative_path"],
+                runs[0]["input_relative_path"],
                 statistics.median(walls),
                 min(walls),
                 max(walls),
@@ -414,7 +430,7 @@ def write_summary(path: Path, payload: dict[str, object]) -> None:
         lines.append(
             "Input: `%s` (sha256 `%s`); expected stdout: `%r`; stderr empty."
             % (
-                row["input_relative_path"],
+                run_input_path(row),
                 row["input_sha256"],
                 row["expected_stdout"],
             )
@@ -549,29 +565,32 @@ def main(argv: list[str]) -> int:
                     "expected_stdout": expected_stdout[workload],
                     "program_wall_median_ms": statistics.median(program_runs),
                     "program_output_matches": True,
-                    "program_wall_time_ms": statistics.median(program_runs),
                     "runs": runs,
                 }
             )
 
+        all_runs = [
+            run for row in payload["workloads"] for run in row["runs"]
+        ]
         payload["aggregate"] = {
             "runs_per_workload": args.runs,
             "workload_count": len(workload_names),
-            "build_count": args.runs * len(workload_names),
+            "build_count": len(all_runs),
+            "program_run_count": len(all_runs),
             "median_wall_time_ms": statistics.median(
-                run["wall_time_ms"]
-                for row in payload["workloads"]
-                for run in row["runs"]
+                run["wall_time_ms"] for run in all_runs
+            ),
+            "total_peak_resident_kib_sum": sum(
+                run["peak_resident_kib"] for run in all_runs
             ),
             "median_peak_resident_kib": statistics.median(
-                run["peak_resident_kib"]
-                for row in payload["workloads"]
-                for run in row["runs"]
+                run["peak_resident_kib"] for run in all_runs
             ),
             "total_bytes_written": sum(
-                run["bytes_written"]
-                for row in payload["workloads"]
-                for run in row["runs"]
+                run["bytes_written"] for run in all_runs
+            ),
+            "total_output_size_bytes": sum(
+                run["output_size_bytes"] for run in all_runs
             ),
         }
         payload["notes"] = [
@@ -580,14 +599,17 @@ def main(argv: list[str]) -> int:
             "size of the produced artifacts.",
             "output_allocated_bytes is du -sk style allocated space for the",
             "run's output directory.",
-            "Every build's stderr must be empty and every program's exit code",
+            "aggregate counts and totals are derived from the run records",
+            "above: build_count counts builds, total_bytes_written sums the",
+            "per-run ru_oublock estimates and total_output_size_bytes sums the",
+            "exact artifact sizes. Neither total is a disk figure.",
             "and stdout must match the expected value; those are behavior",
             "checks, not performance thresholds.",
         ]
 
-        if summary_path is not None:
-            summary_path.parent.mkdir(parents=True, exist_ok=True)
-            write_summary(summary_path, payload)
+        # Write the raw report first: the measurements already happened, so
+        # a later defect in the human-readable summary must not destroy the
+        # per-run evidence this script exists to produce.
         if json_path is not None:
             json_path.parent.mkdir(parents=True, exist_ok=True)
             json_path.write_text(
@@ -595,6 +617,22 @@ def main(argv: list[str]) -> int:
                 encoding="utf-8",
                 newline="\n",
             )
+        if summary_path is not None:
+            summary_path.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                write_summary(summary_path, payload)
+            except Exception as error:  # noqa: BLE001 - report, never hide
+                detail = "summary generation failed: %s: %s" % (
+                    type(error).__name__,
+                    error,
+                )
+                sys.stderr.write(
+                    "reef measurement: %s (raw report retained at %s)\n"
+                    % (detail, json_path if json_path else "no --json path")
+                )
+                if json_path is None:
+                    raise
+                return 1
         print(
             "measured %d builds across %d workloads"
             % (payload["aggregate"]["build_count"], len(workload_names))

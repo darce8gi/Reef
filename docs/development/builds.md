@@ -118,11 +118,26 @@ pull request from a first-time contributor can wait for maintainer approval
 before any job runs. When that happens the run reports `action_required` with
 no jobs and no measurements; it is not a pass and not a failure.
 
-The step then uploads its whole scratch directory, including the per-attempt
-Markdown summaries and `report.json`, as the `reef-aot-build-measurement`
-artifact, whether or not the measurement succeeded. That artifact is the
-citable record for one revision: link the run and the artifact instead of
-quoting numbers from a step summary, which is overwritten by the next run.
+The script writes `report.json` before it builds the Markdown summary, so the
+per-run evidence survives a defect in summary generation. If the summary
+fails after the raw report was written, the script prints the error, exits
+nonzero and leaves the report in place; it does not claim a complete summary.
+Without `--json` there is nothing to fall back on, so a summary failure then
+fails the step with no record.
+
+A following step lists every `report.json` and `summary.md` that exists under
+the scratch directory, and states plainly when there is none. A final step
+uploads those files as the `reef-aot-build-measurement` artifact with
+`if-no-files-found: ignore`, because a run that failed before the first
+measurement produced nothing to upload and must not fail again while reporting
+that. What remains after a failure is therefore exactly what the listing
+step names: the reports of the attempts that completed. Partial attempts,
+other files in the scratch directory and the step summary itself are not part
+of the artifact.
+
+That artifact is the citable record for one revision. Link the run and the
+artifact instead of quoting numbers from a step summary, which the next run
+overwrites.
 
 Each attempt builds the four inputs in the table below once and executes the
 resulting program once. The inputs live in a directory private to the attempt,
@@ -167,7 +182,17 @@ input path, input digest, expected stdout and run list, and inside each run
 the build metrics, the compiler exit status and the program's own exit
 status, stdout size and wall time. The run URL is present only when the runner
 exposes the repository, server and run identifiers; otherwise the field reads
-`unavailable` rather than breaking the summary.
+`unavailable` rather than breaking the summary. An input path lives on the
+run records, so the summary reads it there through one helper that refuses to
+report a workload whose runs disagree or whose run list is empty, instead of
+reading a path the workload record does not hold.
+
+The payload ends with an aggregate block derived from those same run records:
+`build_count` counts builds, `program_run_count` counts the produced
+programs that were executed, `total_bytes_written` sums the per-run
+`ru_oublock` estimates and `total_output_size_bytes` sums the exact artifact
+sizes. None of those totals is a disk figure and none is a performance
+threshold.
 
 Behavior checks, which the script enforces and the metrics do not replace:
 
