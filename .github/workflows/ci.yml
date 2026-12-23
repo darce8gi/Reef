@@ -99,6 +99,97 @@ jobs:
           fi
       - name: Run the full test suite
         run: cargo test --locked --workspace
+      - name: Measure the AOT build of the reef compiler
+        shell: bash
+        env:
+          MEASURE_REVISIONS: ${{ github.event_name == 'workflow_dispatch' && 5 || 3 }}
+        run: |
+          set -euo pipefail
+          cargo build --locked --workspace --bin reef
+          install -D -m 0755 "$CARGO_TARGET_DIR/debug/reef" "$RUNNER_TEMP/reef-measure/bin/reef"
+          for attempt in $(seq 1 "$MEASURE_REVISIONS"); do
+            python3 scripts/measure_reef_build.py \
+              --compiler "$RUNNER_TEMP/reef-measure/bin/reef" \
+              --work-dir "$RUNNER_TEMP/reef-measure/attempt-$attempt" \
+              --runs 1 \
+              --summary "$RUNNER_TEMP/reef-measure/attempt-$attempt/summary.md" \
+              --json "$RUNNER_TEMP/reef-measure/attempt-$attempt/report.json"
+          done
+          python3 - "$RUNNER_TEMP/reef-measure" "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json
+          import statistics
+          import sys
+          from pathlib import Path
+
+          root = Path(sys.argv[1])
+          summary = Path(sys.argv[2])
+          reports = sorted(root.glob("attempt-*/report.json"))
+          rows = []
+          for path in reports:
+              data = json.loads(path.read_text(encoding="utf-8"))
+              for workload in data["workloads"]:
+                  for run in workload["runs"]:
+                      rows.append((workload["name"], run))
+          names = []
+          for workload_name, _ in rows:
+              if workload_name not in names:
+                  names.append(workload_name)
+          lines = [
+              "",
+              "### Reef compiler AOT build",
+              "",
+              "Observations only; this table is not a performance gate.",
+              "",
+              "| Workload | Builds | Wall ms median (min-max) | Peak RSS KiB median "
+              "(max) | Bytes written median (max) | Output bytes | stdout matches |",
+              "| --- | ---: | ---: | ---: | ---: | ---: | --- |",
+          ]
+          for name in names:
+              subset = [run for workload_name, run in rows if workload_name == name]
+              wall = [run["wall_time_ms"] for run in subset]
+              peak = [run["peak_resident_kib"] for run in subset]
+              written = [run["bytes_written"] for run in subset]
+              lines.append(
+                  "| %s | %d | %.1f (%.1f-%.1f) | %d (%d) | %d (%d) | %d | %s |"
+                  % (
+                      name,
+                      len(subset),
+                      statistics.median(wall),
+                      min(wall),
+                      max(wall),
+                      statistics.median(peak),
+                      max(peak),
+                      statistics.median(written),
+                      max(written),
+                      subset[0]["output_size_bytes"],
+                      "yes" if all(
+                          workload["program_output_matches"]
+                          for workload in json.loads(
+                              reports[0].read_text(encoding="utf-8")
+                          )["workloads"]
+                      ) else "NO",
+                  )
+              )
+          lines.append("")
+          lines.append(
+              "Bytes written is ru_oublock * 512 reported by GNU time: block "
+              "accounting, not the size of the produced artifact. See "
+              "docs/development/builds.md."
+          )
+          lines.append("")
+          with summary.open("a", encoding="utf-8") as handle:
+              handle.write("\n".join(lines))
+          PY
+          cat "$RUNNER_TEMP/reef-measure/attempt-1/summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the measurement record
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: reef-aot-build-measurement
+          path: ${{ runner.temp }}/reef-measure
+          if-no-files-found: error
+          retention-days: 90
+
       - name: Check the Rust front end without the Linux backend
         if: github.event_name == 'workflow_dispatch'
         shell: bash
