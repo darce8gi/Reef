@@ -191,7 +191,7 @@ jobs:
             echo "#### Measurement records"
             echo ""
             if [ -d "$root" ]; then
-              found=$(find "$root" -type f \\( -name report.json -o -name summary.md \\) | sort)
+              found=$(find "$root" -type f \( -name report.json -o -name summary.md \) | sort)
               if [ -n "$found" ]; then
                 echo "Retained for this revision:"
                 echo ""
