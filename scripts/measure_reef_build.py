@@ -603,6 +603,8 @@ def main(argv: list[str]) -> int:
             "above: build_count counts builds, total_bytes_written sums the",
             "per-run ru_oublock estimates and total_output_size_bytes sums the",
             "exact artifact sizes. Neither total is a disk figure.",
+            "Every build must exit 0 with empty stdout and stderr and leave",
+            "exactly one expected file, and every program's exit status, stderr",
             "and stdout must match the expected value; those are behavior",
             "checks, not performance thresholds.",
         ]
