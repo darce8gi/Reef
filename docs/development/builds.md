@@ -139,6 +139,13 @@ That artifact is the citable record for one revision. Link the run and the
 artifact instead of quoting numbers from a step summary, which the next run
 overwrites.
 
+The job's own summary table groups the run records by workload across every
+attempt. A row therefore covers only that workload's runs: its build count is
+the number of those runs, its medians and ranges are computed from them, the
+output sizes are listed once per attempt so a difference between attempts
+stays visible, and `stdout matches` reads `yes` only when every one of that
+workload's runs matched its expected stdout.
+
 Each attempt builds the four inputs in the table below once and executes the
 resulting program once. The inputs live in a directory private to the attempt,
 the output of a build goes to its own empty directory, and the GNU `time`

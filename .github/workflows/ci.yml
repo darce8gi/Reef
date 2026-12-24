@@ -124,16 +124,19 @@ jobs:
           root = Path(sys.argv[1])
           summary = Path(sys.argv[2])
           reports = sorted(root.glob("attempt-*/report.json"))
-          rows = []
+
+          # Group the run records by workload across every attempt, so each
+          # row aggregates that workload's own runs instead of mixing them.
+          by_name = {}
           for path in reports:
               data = json.loads(path.read_text(encoding="utf-8"))
               for workload in data["workloads"]:
-                  for run in workload["runs"]:
-                      rows.append((workload["name"], run))
-          names = []
-          for workload_name, _ in rows:
-              if workload_name not in names:
-                  names.append(workload_name)
+                  bucket = by_name.setdefault(
+                      workload["name"], {"runs": [], "attempts": []}
+                  )
+                  bucket["attempts"].append(workload)
+                  bucket["runs"].extend(workload["runs"])
+          names = list(by_name)
           lines = [
               "",
               "### Reef compiler AOT build",
@@ -141,16 +144,32 @@ jobs:
               "Observations only; this table is not a performance gate.",
               "",
               "| Workload | Builds | Wall ms median (min-max) | Peak RSS KiB median "
-              "(max) | Bytes written median (max) | Output bytes | stdout matches |",
-              "| --- | ---: | ---: | ---: | ---: | ---: | --- |",
+              "(max) | Bytes written median (max) | Output bytes per attempt "
+              "| stdout matches |",
+              "| --- | ---: | ---: | ---: | ---: | --- | --- |",
           ]
           for name in names:
-              subset = [run for workload_name, run in rows if workload_name == name]
+              bucket = by_name[name]
+              subset = bucket["runs"]
               wall = [run["wall_time_ms"] for run in subset]
               peak = [run["peak_resident_kib"] for run in subset]
               written = [run["bytes_written"] for run in subset]
+              # One value per attempt, in attempt order, so a difference in
+              # output size between attempts stays visible.
+              sizes = [run["output_size_bytes"] for run in subset]
+              sizes_text = ", ".join(str(size) for size in sizes)
+              if len(set(sizes)) > 1:
+                  sizes_text = "%s (range %d)" % (
+                      sizes_text,
+                      max(sizes) - min(sizes),
+                  )
+              # A workload matches only when every one of its own runs, in
+              # every attempt, matched the expected stdout.
+              matched = all(
+                  run["program_output_matches"] for run in subset
+              )
               lines.append(
-                  "| %s | %d | %.1f (%.1f-%.1f) | %d (%d) | %d (%d) | %d | %s |"
+                  "| %s | %d | %.1f (%.1f-%.1f) | %d (%d) | %d (%d) | %s | %s |"
                   % (
                       name,
                       len(subset),
@@ -161,13 +180,8 @@ jobs:
                       max(peak),
                       statistics.median(written),
                       max(written),
-                      subset[0]["output_size_bytes"],
-                      "yes" if all(
-                          workload["program_output_matches"]
-                          for workload in json.loads(
-                              reports[0].read_text(encoding="utf-8")
-                          )["workloads"]
-                      ) else "NO",
+                      sizes_text,
+                      "yes" if matched else "NO",
                   )
               )
           lines.append("")
